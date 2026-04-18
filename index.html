@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Beelink S12 Performance Grid</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="bg-slate-900 text-slate-100 p-6">
+
+    <div class="max-w-7xl mx-auto">
+        <header class="mb-8 flex justify-between items-center">
+            <div>
+                <h1 class="text-2xl font-bold text-sky-400">Beelink S12 Performance Grid</h1>
+                <p class="text-slate-400 text-sm">Real-time hardware monitoring</p>
+            </div>
+            <div id="status-indicator" class="px-3 py-1 rounded-full text-xs font-bold bg-slate-800 text-slate-400">
+                Connecting...
+            </div>
+        </header>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            
+            <div class="bg-slate-800 p-5 rounded-xl border border-slate-700 shadow-xl">
+                <div class="flex justify-between items-center mb-4">
+                    <h2 class="text-lg font-semibold text-sky-400">5 min</h2>
+                    <span class="text-xs text-slate-500 italic font-mono">Sample: 5s</span>
+                </div>
+                <div class="h-64"><canvas id="chart5m"></canvas></div>
+            </div>
+
+            <div class="bg-slate-800 p-5 rounded-xl border border-slate-700 shadow-xl">
+                <div class="flex justify-between items-center mb-4">
+                    <h2 class="text-lg font-semibold text-emerald-400">1h</h2>
+                    <span class="text-xs text-slate-500 italic font-mono">Sample: 1m</span>
+                </div>
+                <div class="h-64"><canvas id="chart1h"></canvas></div>
+            </div>
+
+            <div class="bg-slate-800 p-5 rounded-xl border border-slate-700 lg:col-span-2 shadow-xl">
+                <div class="flex justify-between items-center mb-4">
+                    <h2 class="text-lg font-semibold text-amber-400">24h</h2>
+                    <span class="text-xs text-slate-500 italic font-mono">Sample: 24m</span>
+                </div>
+                <div class="h-64"><canvas id="chart24h"></canvas></div>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        function createConfig(color) {
+            return {
+                type: 'line',
+                data: {
+                    labels: Array(60).fill(''),
+                    datasets: [{
+                        data: Array(60).fill(null),
+                        borderColor: color,
+                        backgroundColor: color + '10', 
+                        borderWidth: 2,
+                        pointRadius: 0,
+                        tension: 0.3,
+                        fill: true
+                    }]
+                },
+                options: {
+    responsive: true,
+    maintainAspectRatio: false,
+    scales: { 
+        y: {
+            beginAtZero: true, 
+            grid: { color: '#334155' }, 
+            ticks: { 
+                color: '#64748b',
+                callback: function(value) {
+                    return value + '%';
+                }
+            } 
+        },
+        x: { display: false }
+    },
+    plugins: { legend: { display: true } }
+}
+            };
+        }
+
+        const chart5m = new Chart(document.getElementById('chart5m'), createConfig('#0ea5e9'));
+        const chart1h = new Chart(document.getElementById('chart1h'), createConfig('#10b981'));
+        const chart24h = new Chart(document.getElementById('chart24h'), createConfig('#f59e0b'));
+
+        let tick1h = 0;
+        let tick24h = 0;
+
+        async function update() {
+            try {
+                const response = await fetch('http://127.0.0.1:8000/stats');
+                const data = await response.json();
+                const cpu = data.cpu;
+
+                document.getElementById('status-indicator').innerText = "ONLINE";
+                document.getElementById('status-indicator').className = "px-3 py-1 rounded-full text-xs font-bold bg-emerald-900/30 text-emerald-400";
+
+                // Update 5m (every 5 seconds)
+                chart5m.data.datasets[0].data.shift();
+                chart5m.data.datasets[0].data.push(cpu);
+                chart5m.update('none');
+
+                // Update 1h (12 ticks * 5s = 60s)
+                tick1h++;
+                if (tick1h >= 12) {
+                    chart1h.data.datasets[0].data.shift();
+                    chart1h.data.datasets[0].data.push(cpu);
+                    chart1h.update('none');
+                    tick1h = 0;
+                }
+
+                // Update 24h (288 ticks * 5s = 1440s = 24m)
+                tick24h++;
+                if (tick24h >= 288) {
+                    chart24h.data.datasets[0].data.shift();
+                    chart24h.data.datasets[0].data.push(cpu);
+                    chart24h.update('none');
+                    tick24h = 0;
+                }
+
+            } catch (e) {
+                document.getElementById('status-indicator').innerText = "OFFLINE";
+                document.getElementById('status-indicator').className = "px-3 py-1 rounded-full text-xs font-bold bg-red-900/30 text-red-400";
+            }
+        }
+
+        setInterval(update, 5000);
+        update();
+    </script>
+</body>
+</html>
